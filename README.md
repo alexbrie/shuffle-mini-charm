@@ -4,6 +4,10 @@ A 4×4 word puzzle game for the [Muse Charm](https://www.meta.com/muse-charm/) (
 
 Shuffle Mini is a separate game from the website Shuffle Mini: it has its own curated list of 901 four-letter words and its own puzzles. Every opening starts a fresh random puzzle.
 
+## Play it on the web too
+
+No Charm? Play Shuffle Mini in your browser too, at [games.alexbrie.net/shuffle_mini](https://games.alexbrie.net/shuffle_mini) — a new puzzle every day. The web game is a separate game from this Charm version, with its own puzzles and word list.
+
 ## How it plays
 
 - A 4×4 grid of letter tiles, scrambled. Swap tiles (tap two tiles, or drag one) to unscramble the four hidden words, one per row.
