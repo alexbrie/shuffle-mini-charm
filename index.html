@@ -1,0 +1,991 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <!-- Grid-only layout (big tiles, stars/Solution/Play on the
+         end screen only). Every opening starts a fresh puzzle,
+         and the board's centre always shows the moves made so
+         far next to the maximum move count. The target move
+         count is internal only, used for the star rating.
+         The page also reloads itself if restored from the
+         back/forward cache instead of being fetched fresh, so
+         reopening never resumes the previous game. -->
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <script>
+      window.addEventListener("pageshow", function (e) {
+        if (e.persisted) window.location.reload();
+      });
+    </script>
+    <link rel="icon" href="data:," />
+    <title>Shuffle Mini Charm 2</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
+    <style>
+      /* Shuffle Mini Charm — a standalone full-screen Charm app.
+         Designed on the Charm's exact 480x480 screen: the main
+         page is the grid and nothing else — the board fills the
+         48px safe inset (384x384, 85px tiles), inside the 144px
+         rounded corners and clear of the top-middle camera
+         zone. Stars and the Solution/Play buttons live only on
+         the end screen, which starts below the camera zone. Type is
+         at least 17px, tap targets at least 48px, backgrounds
+         dark and flat. On other screens the 480 stage scales
+         as one piece to fit, so the layout never reflows.
+         This game has its own word list, separate from
+         Shuffle Mini on the web, and deals a fresh puzzle
+         every time it is opened. */
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      :root {
+        color-scheme: dark;
+        --bg: #16131c;
+        --panel: #221e2c;
+        --hole: #1a1722;
+        --text: #f4efe4;
+        --dim: #a79db4;
+        --accent: #f0a832;
+        --accent-text: #2a1c05;
+        --tile-absent: #3a3548;
+        --tile-absent-text: #f4efe4;
+        --green: #2e9e5b;
+        --yellow: #e8b93c;
+        --yellow-text: #2a1c05;
+        --star: #f0a832;
+        --star-empty: #4a4459;
+        --backdrop: rgba(6, 5, 9, 0.78);
+      }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        background: #050506;
+        color: var(--text);
+        font-family: "Nunito", ui-rounded, system-ui, sans-serif;
+        overflow: hidden;
+      }
+      .viewport {
+        height: 100vh;
+        height: 100dvh;
+        display: grid;
+        place-items: center;
+      }
+      /* The Charm screen itself: 480x480, 144px corners, and a
+         48px safe inset on every side, which the board fills
+         exactly. Every size inside is in container units
+         (1cqw = 4.8px on the Charm), so the whole screen
+         scales as one piece on smaller or larger displays
+         and is exact at 480. */
+      .stage-wrap {
+        width: min(100vw, 100dvh, 720px);
+        aspect-ratio: 1;
+        flex: none;
+        container-type: inline-size;
+      }
+      .stage {
+        width: 100%;
+        height: 100%;
+        position: relative;
+        overflow: hidden;
+        border-radius: 30cqw;
+        background: var(--bg);
+        display: grid;
+        place-items: center;
+        padding: 10cqw;
+      }
+      .btnrow {
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1.6667cqw;
+      }
+
+      .board-wrap { width: 80cqw; height: 80cqw; flex: none; }
+      .board {
+        width: 80cqw;
+        height: 80cqw;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        grid-template-rows: repeat(4, 1fr);
+        gap: 1.6667cqw;
+        padding: 2.0833cqw;
+        background: var(--panel);
+        border-radius: 7.5cqw;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        position: relative;
+      }
+      /* The centre always shows the moves made so far next
+         to the maximum move count. It is a button only so
+         that, after a finish, tapping it reopens the result
+         pop-up without covering the numbers; during play
+         tapping it does nothing. */
+      .hole {
+        grid-area: 2 / 2 / 4 / 4;
+        border: 0;
+        margin: 0;
+        padding: 0 2cqw;
+        font: inherit;
+        border-radius: 4.5833cqw;
+        background: var(--hole);
+        color: var(--text);
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        justify-content: center;
+        gap: 2.5cqw;
+        cursor: pointer;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      .hole:focus-visible { outline: 0.625cqw solid var(--accent); outline-offset: 0.4167cqw; }
+      .center-stat {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.4167cqw;
+        min-width: 0;
+      }
+      .center-divider {
+        flex: none;
+        width: 0.4167cqw;
+        height: 14cqw;
+        border-radius: 0.4167cqw;
+        background: var(--tile-absent);
+      }
+      .moves-number, .max-number {
+        font-size: 11.6667cqw;
+        font-weight: 900;
+        line-height: 1;
+      }
+      .moves-number { color: var(--text); }
+      .max-number { color: var(--accent); }
+      .moves-label, .max-label {
+        font-size: 3.5417cqw;
+        font-weight: 800;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--dim);
+        line-height: 1;
+        /* Letter-spacing adds space after the last letter;
+           indent by the same amount to stay centred. */
+        text-indent: 0.18em;
+      }
+      .tile {
+        border: 0;
+        margin: 0;
+        padding: 0;
+        min-width: 10cqw;
+        min-height: 10cqw;
+        border-radius: 4.5833cqw;
+        font: inherit;
+        font-weight: 900;
+        font-size: 10.8333cqw;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        line-height: 1;
+        text-transform: uppercase;
+        cursor: pointer;
+        position: relative;
+        transition: background-color 180ms ease, color 180ms ease;
+      }
+      .tile.absent { background: var(--tile-absent); color: var(--tile-absent-text); }
+      .tile.yellow { background: var(--yellow); color: var(--yellow-text); }
+      .tile.green { background: var(--green); color: #ffffff; }
+      .tile.selected {
+        outline: 0.8333cqw solid var(--accent);
+        outline-offset: 0.625cqw;
+        scale: 1.07;
+        z-index: 3;
+      }
+      .tile.dragging {
+        z-index: 5;
+        outline: 0.8333cqw solid var(--accent);
+        outline-offset: 0.625cqw;
+      }
+      .tile.drop-target {
+        outline: 0.8333cqw dashed var(--accent);
+        outline-offset: 0.625cqw;
+        scale: 0.94;
+      }
+      .tile:focus-visible { outline: 0.625cqw solid var(--accent); outline-offset: 0.4167cqw; }
+      .btn {
+        font: inherit;
+        font-weight: 800;
+        font-size: 3.75cqw;
+        flex: 1;
+        height: 10cqw;
+        min-height: 10cqw;
+        border-radius: 3.3333cqw;
+        border: 0;
+        background: var(--panel);
+        color: var(--text);
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .btn.active { background: var(--accent); color: var(--accent-text); }
+      .btn:focus-visible { outline: 0.625cqw solid var(--accent); outline-offset: 0.4167cqw; }
+
+      /* End screen: the pop-up fills almost the whole
+         screen. Its background may run under the camera
+         zone and into the rounded corners, but the sheet's
+         top padding keeps the content below the camera
+         (overlay 24px + sheet 60px > 58px at 480). */
+      .overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 10;
+        background: var(--backdrop);
+        display: flex;
+        align-items: stretch;
+        justify-content: stretch;
+        padding: 5cqw;
+      }
+      .overlay[hidden] { display: none; }
+      .sheet {
+        width: 100%;
+        height: 100%;
+        overflow-y: auto;
+        position: relative;
+        background: var(--panel);
+        border-radius: 8.3333cqw;
+        padding: 12.5cqw 5cqw 5cqw;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        animation: sheet-in 240ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+      }
+      @keyframes sheet-in { from { opacity: 0; translate: 0 5.4167cqw; } to { opacity: 1; translate: 0 0; } }
+      /* Board is just this close button in the top-left corner. */
+      .close-btn {
+        position: absolute;
+        top: 4.1667cqw;
+        left: 4.1667cqw;
+        width: 10cqw;
+        height: 10cqw;
+        border: 0;
+        border-radius: 50%;
+        background: var(--tile-absent);
+        color: var(--text);
+        font: inherit;
+        font-size: 6.6667cqw;
+        font-weight: 700;
+        line-height: 1;
+        cursor: pointer;
+        display: grid;
+        place-items: center;
+        padding: 0 0 0.625cqw;
+      }
+      .close-btn:focus-visible { outline: 0.625cqw solid var(--accent); outline-offset: 0.4167cqw; }
+      .sheet h2 { margin: 0; font-size: 7.9167cqw; font-weight: 900; line-height: 1.1; }
+      .sheet .big-stars {
+        margin-top: 3.3333cqw;
+        font-size: 16.6667cqw;
+        color: var(--star);
+        line-height: 1.05;
+        display: flex;
+        justify-content: center;
+        gap: 1.6667cqw;
+      }
+      .sheet .big-stars .off { color: var(--star-empty); }
+      .sheet .big-stars span { display: inline-block; animation: star-pop 450ms ease-out both; }
+      @keyframes star-pop {
+        0% { transform: scale(0) rotate(-35deg); opacity: 0; }
+        60% { transform: scale(1.35) rotate(8deg); opacity: 1; }
+        100% { transform: scale(1) rotate(0deg); opacity: 1; }
+      }
+      .words { display: flex; flex-wrap: wrap; gap: 1.25cqw; justify-content: center; margin: 4.1667cqw 0 0; }
+      .words span {
+        font-weight: 900;
+        letter-spacing: 0.14em;
+        font-size: 4.1667cqw;
+        background: var(--tile-absent);
+        color: var(--tile-absent-text);
+        border-radius: 2.5cqw;
+        padding: 1.4583cqw 2.0833cqw 1.4583cqw 2.7083cqw;
+      }
+      /* Solution and Play sit on one row as colored text
+         buttons; on a win, Play sits alone. */
+      .result-actions {
+        margin-top: auto;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 3.3333cqw;
+      }
+      .action-btn {
+        flex: 1;
+        height: 12.5cqw;
+        min-height: 12.5cqw;
+        border: 0;
+        border-radius: 6.25cqw;
+        padding: 0 4.1667cqw;
+        font: inherit;
+        font-size: 5cqw;
+        font-weight: 900;
+        line-height: 1;
+        white-space: nowrap;
+        cursor: pointer;
+        display: grid;
+        place-items: center;
+      }
+      .action-btn:focus-visible { outline: 0.625cqw solid var(--accent); outline-offset: 0.4167cqw; }
+      .sheet .solution-btn {
+        background: var(--green);
+        color: #ffffff;
+      }
+      .sheet .solution-btn[hidden] { display: none; }
+      .sheet .new-game-btn {
+        background: var(--accent);
+        color: var(--accent-text);
+      }
+      /* Win celebration: tiles bounce through flat colours and
+         settle pink, staggered around the ring. */
+      @keyframes celebrate {
+        0% { translate: 0 0; background-color: var(--green); color: #fff; }
+        14% { translate: 0 -12%; background-color: #ff3b30; color: #fff; }
+        28% { translate: 0 3%; background-color: #ff9500; color: #fff; }
+        42% { translate: 0 -12%; background-color: var(--yellow); color: var(--yellow-text); }
+        56% { translate: 0 3%; background-color: var(--green); color: #fff; }
+        70% { translate: 0 -10%; background-color: #007aff; color: #fff; }
+        84% { translate: 0 3%; background-color: #af52de; color: #fff; }
+        100% { translate: 0 0; background-color: #ff5d8f; color: #fff; }
+      }
+      .tile.celebrating { animation: celebrate 1500ms ease-in-out both; }
+      .tile.won-settled { background-color: #ff5d8f; color: #ffffff; }
+      @keyframes shake {
+        0%, 100% { translate: 0 0; }
+        25% { translate: -1.0417cqw 0; }
+        75% { translate: 1.0417cqw 0; }
+      }
+      .board.shaking { animation: shake 260ms ease-in-out 2; }
+      @media (prefers-reduced-motion: reduce) {
+        .tile.celebrating, .board.shaking, .sheet, .sheet .big-stars span { animation: none; }
+        .tile.celebrating { background-color: #ff5d8f; color: #fff; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="viewport">
+      <div class="stage-wrap">
+      <main class="stage" id="stage">
+        <div class="board-wrap">
+          <div class="board" id="board" role="group" aria-label="Shuffle Mini Charm board. Tap two letters to swap them, or drag one letter onto another.">
+            <button class="hole" id="centerBtn" type="button" aria-label="0 moves so far, max 15 moves">
+              <span class="center-stat">
+                <span class="moves-number" id="movesNumber">0</span>
+                <span class="moves-label">Moves</span>
+              </span>
+              <span class="center-divider" aria-hidden="true"></span>
+              <span class="center-stat">
+                <span class="max-number" id="maxNumber">15</span>
+                <span class="max-label">Max</span>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div class="overlay" id="resultOverlay" hidden>
+          <div class="sheet" role="dialog" aria-label="Result">
+            <button class="close-btn" id="resultClose" type="button" aria-label="Close, show board">&times;</button>
+            <h2 id="resultTitle">Solved!</h2>
+            <div class="big-stars" id="resultStars"></div>
+            <div class="words" id="resultWords"></div>
+            <div class="result-actions">
+              <button class="action-btn solution-btn" id="solutionBtn" type="button" aria-label="Show solution" hidden>Solution</button>
+              <button class="action-btn new-game-btn" id="resultNew" type="button">Play</button>
+            </div>
+          </div>
+        </div>
+      </main>
+      </div>
+    </div>
+
+    <script>
+      "use strict";
+      /* ---------------------------------------------------------------
+         Shuffle Mini Charm is its own game: its own curated word
+         list below, not shared with Shuffle Mini on the web,
+         and a fresh puzzle every time it is opened. Gameplay:
+         four 4-letter words in a ring on a 4x4 grid, words may
+         read in either direction, all 12 tiles scrambled,
+         minimum solve exactly 6 moves, moves made so far
+         and the 15-move maximum shown in the centre; the
+         8-move target is internal only for the star rating:
+         solving within it earns full stars, stars reduce
+         after it, and not solving within 15 moves loses.
+         --------------------------------------------------------------- */
+      var WORDS4 = "arch area army atom aunt auto away axis baby back bake ball band bank bare bark barn base bath beam bean bear beat beef bell belt bend best bike bill bird bite blow blue boat body bold bolt bond bone book boot born boss bowl brow buck bulk bull burn bush busy cafe cage cake call calm camp cane cape card care carp cart case cash cast cave cell chat chef chip city clam clay clip club coal coat code coin cold comb come cook cool cope cord core corn cost cozy crab crew crop crow cube curb cure curl cute dale damp dare dark darn dash data date dawn days dead deaf deal dean dear deck deed deep deer deli demo dent desk dial dice diet dime dine dirt disc dish disk dive dock doll dome done door dose dove down drag draw drip drop drum duck dude dull dump dune dusk dust duty each earl earn ears ease east easy echo edge edit eggs else emit epic even ever evil exam exit eyes face fact fade fail fair fake fall fame farm fast fate fear feat feed feel feet fell felt fern file fill film find fine fire firm fish fist five flag flat flaw flee flip flow foam foil fold folk fond font food fool foot ford fork form fort foul four free frog from fuel full fund gain gala game gaps gate gaze gear gems gift girl give glad glow glue goal goat gold golf gone good gown grab gray grid grin grip grow guru hail hair half hall halo hand hang hard harm harp hash hats hawk haze head heal heap hear heat heel held hell help herb here hero hide high hike hill hint hire hive hold hole holy home hood hook hope horn hose host hour howl huge hull hunt hurt husk icon idea idle inch inns into iron isle item jade jail jazz jeep jets jobs join joke jolt jump junk jury just keen keep kelp kept keys kick kids kiln kind king kiss kite knee knew knit knot know lace lack lady laid lake lamb lamp land lane lark last late lava lawn lazy lead leaf lean leap left legs lend lens less liar lice lick life lift like limb lime line link lion lips list lite live load loaf loan lock loft logo lone long look loom loop lord lore lose loss lost lots loud love luck lump lung lure made mail main make male mall malt mane many maps mare mark mash mask mass mast mate math mats maze meal mean meat melt memo mend menu mere mesh mess mice mild mile milk mill mime mind mine mini mint mist mite moat mode mold mole molt monk mood moon moor moss most moth move much mule muse myth nail name navy near neat neck need neon nest news next nice nick nine node none noon norm nose note noun nova nude null numb nuts oaks oats obey odds oils okay omen once ones only onto open oral oval oven over owls owns pace pack pact pads page paid pail pain pair pale palm pane pang park part pass past path pays peak pear peas peck peek peel peer pens perk pest pets pick pier pigs pile pill pine ping pink pins pipe pity plan play plea plot plug plum plus poem poet poke pole poll polo pond pony pool poor pope pork port pose post pour pray prey prop pubs pull pulp pump pure push puts quad quay quit quiz race rack rage raid rail rain rake ramp rank rant rare rash rasp rate rats rave read real reap rear reed reef reel rein rely rent rest rice rich ride rife riff rift ring riot ripe rise risk road roam roar robe rock role roll roof rook room root rope rose rosy rude rugs ruin rule runs rush rust safe sage said sail sake sale salt same sand sane sash save scan scar seal seam seat seed seek seem seen self sell semi send sent sets shed ship shoe shop shot show shut sick side sigh sign silk silo sing sink site size skin skip slab slam slap sled slim slip slot slow slug snap snow soak soap sock sofa soft soil sold sole solo some song sons soon sore sort soul soup sour span spin spot star stay stem step stew stir stop stub stud such suit surf swap swim tabs tack tact tail take tale talk tall tame tank tape task taxi team tear tech teen tell tend tent term test text than that them then they thin this tide tidy tied tier ties tile till tilt time tiny tips tire toad told toll tomb tone tons took tool tops torn tour town toys trap tray tree trek trim trio trip true tube tuck tune turf turn twin type ugly undo unit upon urge used user uses vale vamp vary vase vast veal vein vent verb very vest vice view vine visa void volt vote wade wage wait wake walk wall wand want ward warm warp wart wash wasp wave ways weak wear weed week weep weld well went west what when whom wide wife wild will wilt wind wine wing wink wins wire wise wish with wolf wood wool word work worm worn wrap wren yard yarn year yell yoga yoke your zeal zero zinc zone zoom".split(" ");
+      var ACROSS = [[0, 1, 2, 3], [8, 9, 10, 11]];
+      var DOWN = [[0, 4, 6, 8], [3, 5, 7, 11]];
+      var WORD_CELLS = ACROSS.concat(DOWN);
+      var CELL_POS = [
+        [0,0],[0,1],[0,2],[0,3],
+        [1,0],[1,3],
+        [2,0],[2,3],
+        [3,0],[3,1],[3,2],[3,3]
+      ];
+      var MIN_SWAPS = 6, GOAL = 8, MAX_MOVES = 15;
+
+      function mulberry32(seed) {
+        var a = seed >>> 0;
+        return function () {
+          a |= 0; a = (a + 0x6d2b79f5) | 0;
+          var t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      function pick(rand, arr) {
+        if (!arr.length) return undefined;
+        return arr[Math.floor(rand() * arr.length)];
+      }
+      var byFirstLast = {};
+      WORDS4.forEach(function (w, i) {
+        var key = w[0] + w[3];
+        (byFirstLast[key] = byFirstLast[key] || []).push(i);
+      });
+
+      /* Exact minimum swaps turning board into solution, duplicate
+         letters counted honestly. */
+      function minSwapsNeeded(board, solution) {
+        var pos = [];
+        for (var i = 0; i < board.length; i++) if (board[i] !== solution[i]) pos.push(i);
+        var m = pos.length;
+        if (m === 0) return 0;
+        var sourcesFor = pos.map(function (p) {
+          var need = solution[p], out = [];
+          pos.forEach(function (q, j) { if (board[q] === need) out.push(j); });
+          return out;
+        });
+        var full = (1 << m) - 1, memo = {};
+        function maxCycles(mask) {
+          if (mask === full) return 0;
+          if (memo[mask] !== undefined) return memo[mask];
+          var i = 0;
+          while (i < m && (mask & (1 << i)) !== 0) i++;
+          var best = -Infinity, path = [i], inPath = {};
+          inPath[i] = true;
+          (function dfs(current, usedMask) {
+            sourcesFor[current].forEach(function (src) {
+              if (src === i) {
+                var rest = maxCycles(usedMask);
+                if (rest !== -Infinity) best = Math.max(best, 1 + rest);
+              } else if ((usedMask & (1 << src)) === 0 && !inPath[src]) {
+                path.push(src); inPath[src] = true;
+                dfs(src, usedMask | (1 << src));
+                path.pop(); delete inPath[src];
+              }
+            });
+          })(i, mask | (1 << i));
+          memo[mask] = best;
+          return best;
+        }
+        var cycles = maxCycles(0);
+        return cycles === -Infinity ? Infinity : m - cycles;
+      }
+
+      function buildSequence(rand, solution) {
+        var remaining = {};
+        solution.forEach(function (letter, i) {
+          (remaining[letter] = remaining[letter] || []).push(i);
+        });
+        var seq = [], prevLetter = null;
+        while (seq.length < solution.length) {
+          var bestCount = -1, candidates = [];
+          Object.keys(remaining).forEach(function (letter) {
+            var list = remaining[letter];
+            if (!list.length || letter === prevLetter) return;
+            if (list.length > bestCount) { bestCount = list.length; candidates = [letter]; }
+            else if (list.length === bestCount) candidates.push(letter);
+          });
+          var letter = pick(rand, candidates);
+          if (letter === undefined) return null;
+          var cell = pick(rand, remaining[letter]);
+          if (cell === undefined) return null;
+          remaining[letter] = remaining[letter].filter(function (c) { return c !== cell; });
+          seq.push(cell);
+          prevLetter = letter;
+        }
+        return seq;
+      }
+
+      /* Six disjoint swaps: a full derangement of 12 tiles whose
+         minimum solve is exactly 6. */
+      function scrambleMini(rand, solution) {
+        for (var attempt = 0; attempt < 60; attempt++) {
+          var seq = buildSequence(rand, solution);
+          if (!seq) continue;
+          var perm = solution.map(function (_, i) { return i; });
+          var wrapsOk = true;
+          for (var c = 0; c < 6; c++) {
+            var first = seq[c * 2], last = seq[c * 2 + 1];
+            if (solution[first] === solution[last]) { wrapsOk = false; break; }
+            perm[first] = last; perm[last] = first;
+          }
+          if (!wrapsOk) continue;
+          var board = solution.map(function (_, i) { return solution[perm[i]]; });
+          if (minSwapsNeeded(board, solution) === MIN_SWAPS) return board;
+        }
+        return null;
+      }
+
+      function reversed(w) { return w.split("").reverse().join(""); }
+      function buildSolution(placed) {
+        var solution = new Array(12);
+        ACROSS.forEach(function (cells, wi) {
+          cells.forEach(function (cell, k) { solution[cell] = placed[wi][k]; });
+        });
+        DOWN.forEach(function (cells, wi) {
+          cells.forEach(function (cell, k) {
+            if (solution[cell] === undefined) solution[cell] = placed[2 + wi][k];
+          });
+        });
+        return solution;
+      }
+      function downCandidates(top, bottom) {
+        var out = [];
+        (byFirstLast[top + bottom] || []).forEach(function (idx) {
+          out.push({ idx: idx, placed: WORDS4[idx] });
+        });
+        (byFirstLast[bottom + top] || []).forEach(function (idx) {
+          out.push({ idx: idx, placed: reversed(WORDS4[idx]) });
+        });
+        return out;
+      }
+      function tryGenerate(rand) {
+        var a0Idx = Math.floor(rand() * WORDS4.length);
+        var a1Idx = Math.floor(rand() * WORDS4.length);
+        var a0 = WORDS4[a0Idx], a1 = WORDS4[a1Idx];
+        var a0Placed = rand() < 0.5 ? a0 : reversed(a0);
+        var a1Placed = rand() < 0.5 ? a1 : reversed(a1);
+        var d0 = pick(rand, downCandidates(a0Placed[0], a1Placed[0]));
+        var d1 = pick(rand, downCandidates(a0Placed[3], a1Placed[3]));
+        if (!d0 || !d1) return null;
+        var idxs = [a0Idx, a1Idx, d0.idx, d1.idx];
+        if (new Set(idxs).size !== 4) return null;
+        var placed = [a0Placed, a1Placed, d0.placed, d1.placed];
+        if (new Set(placed).size !== 4) return null;
+        var solution = buildSolution(placed);
+        var board = scrambleMini(rand, solution);
+        if (!board) return null;
+        return {
+          words: [a0, a1, WORDS4[d0.idx], WORDS4[d1.idx]],
+          solution: solution,
+          board: board
+        };
+      }
+      function generatePuzzle(seed) {
+        /* Charm-only seed mixing, so a board here never
+           matches any other Shuffle game's board. */
+        var rand = mulberry32(Math.imul(seed ^ 0x85ebca6b, 3266489917) + 97);
+        for (var attempt = 0; attempt < 500; attempt++) {
+          var puzzle = tryGenerate(rand);
+          if (puzzle) return puzzle;
+        }
+        var words = ["bake", "fern", "beef", "even"];
+        var solution = buildSolution(words);
+        var board = scrambleMini(rand, solution) ||
+          [1,0,3,2,5,4,7,6,9,8,11,10].map(function (i) { return solution[i]; });
+        return { words: words, solution: solution, board: board };
+      }
+
+      /* Tile colours: each word judged by the same counting rule,
+         a corner tile takes the stronger of its two words'
+         verdicts (green > yellow > grey). */
+      function computeStates(board, solution) {
+        var rank = { absent: 0, yellow: 1, green: 2 };
+        var states = board.map(function () { return "absent"; });
+        WORD_CELLS.forEach(function (cells) {
+          var remaining = {};
+          cells.forEach(function (cell) {
+            if (board[cell] !== solution[cell]) {
+              remaining[solution[cell]] = (remaining[solution[cell]] || 0) + 1;
+            }
+          });
+          cells.forEach(function (cell) {
+            var letter = board[cell];
+            if (letter === solution[cell]) { states[cell] = "green"; return; }
+            if ((remaining[letter] || 0) > 0) {
+              remaining[letter]--;
+              if (rank.yellow > rank[states[cell]]) states[cell] = "yellow";
+            }
+          });
+        });
+        return states;
+      }
+
+      /* One to four stars: 4 for solving within the
+         8-move target, then reducing as moves pass the
+         target -- 3 at 9-10 moves, 2 at 11-12, and 1 at
+         13 up to the 15-move maximum. A loss earns none. */
+      function starsForSwaps(swapsUsed) {
+        if (swapsUsed <= GOAL) return 4;
+        if (swapsUsed <= GOAL + 2) return 3;
+        if (swapsUsed <= GOAL + 4) return 2;
+        if (swapsUsed <= MAX_MOVES) return 1;
+        return 0;
+      }
+      function golfLabel(swapsUsed) {
+        var delta = swapsUsed - GOAL;
+        if (delta <= -2) return "Eagle";
+        if (delta === -1) return "Birdie";
+        if (delta === 0) return "Par";
+        if (delta === 1) return "Bogey";
+        if (delta === 2) return "Double bogey";
+        return null;
+      }
+      /* ---------------------------------------------------------------
+         Game state. There is one game at a time, dealt fresh
+         with a random seed on every opening and on New game.
+         --------------------------------------------------------------- */
+      var boardEl = document.getElementById("board");
+      var centerBtn = document.getElementById("centerBtn");
+      var movesNumber = document.getElementById("movesNumber");
+      var resultOverlay = document.getElementById("resultOverlay");
+      document.getElementById("maxNumber").textContent = MAX_MOVES;
+      var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      var tiles = CELL_POS.map(function (pos, idx) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "tile absent";
+        b.dataset.idx = idx;
+        b.style.gridRow = pos[0] + 1;
+        b.style.gridColumn = pos[1] + 1;
+        boardEl.appendChild(b);
+        return b;
+      });
+
+      function makeGame(seed) {
+        var puzzle = generatePuzzle(seed);
+        return {
+          puzzle: puzzle,
+          board: puzzle.board.slice(),
+          swaps: 0,
+          status: "playing", /* playing | won | lost */
+          selected: null,
+          showingSolution: false
+        };
+      }
+      function randomSeed() {
+        /* Time is mixed in so a reopening deals a different
+           puzzle even if the random source repeats. */
+        return (Math.floor(Math.random() * 1000000000) +
+          (Date.now() % 1000000000)) % 1000000000 + 1;
+      }
+      /* A new game on every opening: the seed is random,
+         never derived from the date. */
+      var current = makeGame(randomSeed());
+      var busy = false;
+
+      function game() { return current; }
+      function vibrate(pattern) {
+        try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) {}
+      }
+      /* Stars appear only on the end screen, never during play. */
+      function starRow(n) {
+        var html = "";
+        for (var i = 0; i < 4; i++) {
+          var cls = i < n ? "" : ' class="off"';
+          html += "<span" + cls + ' style="animation-delay:' + i * 110 + 'ms">★</span>';
+        }
+        return html;
+      }
+
+      function render() {
+        var g = game();
+        var shown = g.showingSolution ? g.puzzle.solution : g.board;
+        var states = computeStates(shown, g.puzzle.solution);
+        tiles.forEach(function (tile, idx) {
+          tile.textContent = shown[idx];
+          tile.className = "tile " + states[idx] +
+            (g.selected === idx ? " selected" : "") +
+            (g.status === "won" && !g.showingSolution ? " won-settled" : "");
+          tile.setAttribute("aria-label",
+            "Letter " + shown[idx].toUpperCase() + ", " +
+            (states[idx] === "green" ? "correct place" :
+             states[idx] === "yellow" ? "in the word, wrong place" : "not in this word"));
+        });
+        movesNumber.textContent = g.swaps;
+        centerBtn.setAttribute("aria-label",
+          g.swaps + (g.swaps === 1 ? " move" : " moves") +
+          " so far, max " + MAX_MOVES + " moves" +
+          (g.status === "playing" ? "" : ". Show result"));
+      }
+
+      function showResult() {
+        var g = game();
+        var title = document.getElementById("resultTitle");
+        var stars = document.getElementById("resultStars");
+        var words = document.getElementById("resultWords");
+        var solutionBtn = document.getElementById("solutionBtn");
+        if (g.status === "won") {
+          var label = golfLabel(g.swaps);
+          var n = starsForSwaps(g.swaps);
+          title.textContent = (label || "Solved") + "!";
+          stars.innerHTML = n > 0 ? starRow(n) : "";
+          stars.style.display = n > 0 ? "" : "none";
+          solutionBtn.hidden = true;
+        } else {
+          title.textContent = "Out of moves";
+          stars.innerHTML = starRow(0);
+          stars.style.display = "";
+          solutionBtn.hidden = false;
+          solutionBtn.setAttribute("aria-label",
+            g.showingSolution ? "Show my board" : "Show solution");
+        }
+        words.innerHTML = g.puzzle.words.map(function (w) {
+          return "<span>" + w.toUpperCase() + "</span>";
+        }).join("");
+        resultOverlay.hidden = false;
+        render();
+      }
+
+      function finishIfDone() {
+        var g = game();
+        var solved = g.board.every(function (letter, i) {
+          return letter === g.puzzle.solution[i];
+        });
+        if (solved) {
+          g.status = "won";
+          g.selected = null;
+          vibrate([40, 60, 40, 60, 90]);
+          render();
+          if (!reducedMotion) {
+            tiles.forEach(function (tile, idx) {
+              tile.classList.remove("won-settled");
+              tile.classList.add("celebrating");
+              tile.style.animationDelay = (idx * 70) + "ms";
+            });
+          }
+          setTimeout(function () {
+            tiles.forEach(function (tile) {
+              tile.classList.remove("celebrating");
+              tile.style.animationDelay = "";
+            });
+            render();
+            showResult();
+          }, reducedMotion ? 250 : 1750);
+          return true;
+        }
+        /* Passing the target only reduces the stars; the
+           game is lost when the 15-move maximum is used
+           up without solving. Solving on move 15 wins,
+           because the solved check above runs first. */
+        if (g.swaps >= MAX_MOVES) {
+          g.status = "lost";
+          g.selected = null;
+          vibrate([90, 60, 90]);
+          render();
+          boardEl.classList.add("shaking");
+          setTimeout(function () {
+            boardEl.classList.remove("shaking");
+            showResult();
+          }, reducedMotion ? 250 : 650);
+          return true;
+        }
+        return false;
+      }
+
+      function commitSwap(i, j) {
+        var g = game();
+        var tmp = g.board[i]; g.board[i] = g.board[j]; g.board[j] = tmp;
+        g.swaps++;
+        g.selected = null;
+        vibrate(12);
+        render();
+        finishIfDone();
+      }
+
+      /* Slide the two tiles into each other's places, then commit.
+         Distances come from layout positions (offsetLeft/Top),
+         which transforms do not affect: measuring the dragged
+         tile's on-screen rect instead would send it sliding back
+         to its own slot before the letters swapped, so a drag
+         looked like it had not swapped at all. A dragged tile
+         animates from where the finger left it. */
+      function animateSwap(i, j, draggedEl) {
+        if (busy || i === j) return;
+        var g = game();
+        if (g.status !== "playing") return;
+        busy = true;
+        var a = tiles[i], b = tiles[j];
+        var dx = b.offsetLeft - a.offsetLeft;
+        var dy = b.offsetTop - a.offsetTop;
+        [a, b].forEach(function (el) {
+          el.classList.remove("selected", "drop-target");
+          el.style.transition = "transform 180ms ease";
+          el.style.zIndex = el === draggedEl ? 6 : 4;
+        });
+        a.style.transform = "translate(" + dx + "px," + dy + "px)";
+        b.style.transform = "translate(" + (-dx) + "px," + (-dy) + "px)";
+        setTimeout(function () {
+          [a, b].forEach(function (el) {
+            el.style.transition = "";
+            el.style.transform = "";
+            el.style.zIndex = "";
+            el.classList.remove("dragging");
+          });
+          busy = false;
+          commitSwap(i, j);
+        }, reducedMotion ? 0 : 190);
+      }
+
+      function tapTile(idx) {
+        var g = game();
+        if (busy || g.status !== "playing") return;
+        if (g.selected === null) {
+          g.selected = idx;
+          vibrate(6);
+          render();
+        } else if (g.selected === idx) {
+          g.selected = null;
+          render();
+        } else {
+          animateSwap(g.selected, idx, null);
+        }
+      }
+
+      /* Pointer handling: a short press is a tap (select / swap);
+         moving past a few pixels drags the tile, and dropping it
+         on another tile swaps them. */
+      var drag = null;
+      boardEl.addEventListener("pointerdown", function (e) {
+        var g = game();
+        if (busy || g.status !== "playing") return;
+        var tile = e.target.closest(".tile");
+        if (!tile) return;
+        e.preventDefault();
+        drag = {
+          idx: Number(tile.dataset.idx),
+          pointerId: e.pointerId,
+          startX: e.clientX, startY: e.clientY,
+          active: false, target: null,
+          selectedBefore: g.selected,
+          rects: tiles.map(function (t) { return t.getBoundingClientRect(); })
+        };
+        try { tile.setPointerCapture(e.pointerId); } catch (err) {}
+      });
+      window.addEventListener("pointermove", function (e) {
+        if (!drag || e.pointerId !== drag.pointerId) return;
+        var dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
+        if (!drag.active && Math.hypot(dx, dy) < 9) return;
+        var tile = tiles[drag.idx];
+        if (!drag.active) {
+          drag.active = true;
+          game().selected = null;
+          tile.classList.add("dragging");
+          render();
+          tile.classList.add("dragging");
+        }
+        tile.style.transform =
+          "translate(" + dx + "px," + dy + "px) scale(1.08)";
+        var target = null, bestDist = Infinity;
+        drag.rects.forEach(function (r, i) {
+          if (i === drag.idx) return;
+          var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+          var d = Math.hypot(e.clientX - cx, e.clientY - cy);
+          if (d < r.width * 0.85 && d < bestDist) { bestDist = d; target = i; }
+        });
+        if (target !== drag.target) {
+          tiles.forEach(function (t) { t.classList.remove("drop-target"); });
+          if (target !== null) tiles[target].classList.add("drop-target");
+          drag.target = target;
+        }
+      });
+      var lastPointerEndAt = 0;
+      function endDrag(e, cancelled) {
+        if (!drag || e.pointerId !== drag.pointerId) return;
+        var d = drag;
+        drag = null;
+        if (!cancelled) lastPointerEndAt = Date.now();
+        var tile = tiles[d.idx];
+        tiles.forEach(function (t) { t.classList.remove("drop-target"); });
+        if (!d.active) {
+          if (!cancelled) tapTile(d.idx);
+          return;
+        }
+        /* A tap on a second tile that drifted past the drag
+           threshold is still a tap: swap it with the tile that
+           was selected when the finger went down. */
+        var drift = Math.hypot(e.clientX - d.startX, e.clientY - d.startY);
+        if (!cancelled && d.target === null &&
+            d.selectedBefore !== null && d.selectedBefore !== d.idx &&
+            drift < d.rects[d.idx].width) {
+          tile.style.transform = "";
+          tile.classList.remove("dragging");
+          animateSwap(d.selectedBefore, d.idx, null);
+          return;
+        }
+        if (!cancelled && d.target !== null && d.target !== d.idx) {
+          animateSwap(d.idx, d.target, tile);
+        } else {
+          tile.style.transition = "transform 170ms ease";
+          tile.style.transform = "";
+          setTimeout(function () {
+            tile.style.transition = "";
+            tile.classList.remove("dragging");
+          }, reducedMotion ? 0 : 180);
+        }
+      }
+      window.addEventListener("pointerup", function (e) { endDrag(e, false); });
+      window.addEventListener("pointercancel", function (e) { endDrag(e, true); });
+      /* Keyboard: Enter/Space on a focused tile acts as a tap.
+         A real click with no pointerup handled just before it
+         (capture lost, webview quirk) also counts as a tap, so
+         a tile can never look dead to a plain tap. */
+      boardEl.addEventListener("click", function (e) {
+        var tile = e.target.closest(".tile");
+        if (!tile) return;
+        if (e.detail !== 0 && Date.now() - lastPointerEndAt < 600) return;
+        tapTile(Number(tile.dataset.idx));
+      });
+
+      function startNewGame() {
+        current = makeGame(randomSeed());
+        resultOverlay.hidden = true;
+        render();
+      }
+      document.getElementById("resultNew").addEventListener("click", startNewGame);
+      /* Reopening the game deals a new one even when the
+         webview kept the page alive in the background
+         instead of loading it again. */
+      var wasHidden = false;
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) {
+          wasHidden = true;
+        } else if (wasHidden) {
+          wasHidden = false;
+          startNewGame();
+        }
+      });
+      document.getElementById("resultClose").addEventListener("click", function () {
+        resultOverlay.hidden = true;
+        render();
+      });
+      centerBtn.addEventListener("click", function () {
+        if (game().status !== "playing" && resultOverlay.hidden) showResult();
+      });
+      document.getElementById("solutionBtn").addEventListener("click", function () {
+        var g = game();
+        g.showingSolution = !g.showingSolution;
+        resultOverlay.hidden = true;
+        render();
+      });
+      resultOverlay.addEventListener("click", function (e) {
+        if (e.target === resultOverlay) { resultOverlay.hidden = true; render(); }
+      });
+
+      render();
+    </script>
+  </body>
+</html>
