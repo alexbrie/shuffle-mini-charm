@@ -2,6 +2,10 @@
 
 A 4×4 word puzzle game for the [Muse Charm](https://www.meta.com/muse-charm/) (480×480), installable as a Muse Space on your own Charm.
 
+Created by **Alex Brie**. Find him on [Threads](https://www.threads.com/@alexbrie) and [LinkedIn](https://www.linkedin.com/in/alexbrie).
+
+Inspired by [Waffle](https://wafflegame.net/), with a twist to make it play nicely on the Muse Charm: big tiles, tap-or-drag swapping, and a fresh random puzzle every time you open it.
+
 Shuffle Mini is a separate game from the website Shuffle Mini: it has its own curated list of 901 four-letter words and its own puzzles. Every opening starts a fresh random puzzle.
 
 ## Play it on the web too
